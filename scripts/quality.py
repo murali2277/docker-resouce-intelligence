@@ -7,6 +7,17 @@ import subprocess
 import sys
 
 
+def _relative_path(path, root):
+    root = Path(root).resolve()
+    path = Path(path)
+    if not path.is_absolute():
+        path = root / path
+    try:
+        return path.resolve().relative_to(root).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
 def findings(root, tool):
     args = {
         "black": ["--check", "--diff", "--workers", "2"],
@@ -23,12 +34,12 @@ def findings(root, tool):
         line = line.lstrip("\ufeff")
         if tool == "black":
             if line.startswith("--- "):
-                path = line[4:].split("\t")[0].removeprefix(str(root) + "/")
+                path = _relative_path(line[4:].split("\t")[0], root)
             elif path and line.startswith(("+", "-")) and not line.startswith("+++ "):
                 issues[(path, line)] += 1
         elif match := re.match(r"(.+?\.py):\d+:(?:\d+:)? (.*)", line):
             if tool == "flake8" or match[2].startswith("error:"):
-                issues[(match[1], match[2])] += 1
+                issues[(_relative_path(match[1], root), match[2])] += 1
     if result.returncode not in (0, 1) or (result.returncode and not issues):
         raise RuntimeError(result.stderr + result.stdout)
     return issues
